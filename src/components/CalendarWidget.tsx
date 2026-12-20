@@ -1,5 +1,8 @@
 "use client";
-import React, { useState, useEffect } from 'react';
+import { dayLabel, shiftDay } from "@/lib/time";
+import { useResource } from "@/lib/use-resource";
+import { feeds } from "@/lib/feeds";
+import { LoadingCard, Retry } from "./WidgetState";
 import { Trash2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import clsx from 'clsx';
@@ -77,60 +80,41 @@ function WasteIcon({ type }: { type: string }) {
 }
 
 // ── Hauptkomponente ─────────────────────────────────────────────────────────
-export default function CalendarWidget() {
-  const [events, setEvents] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchEvents = async () => {
-      try {
-        const res = await fetch("/api/calendar");
-        const json = await res.json();
-        setEvents(json);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchEvents();
-  }, []);
-
-  if (loading || !events.length) return null;
+export default function CalendarWidget({ today }: { today: string }) {
+  const { data, loading, retry } = useResource(feeds.calendar, today);
+  if (loading) return <LoadingCard />;
+  const tomorrow = shiftDay(today, 1);
 
   return (
     <motion.div
+      role="region" aria-label="Abfuhrtermine"
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="glass-panel p-6"
+      className="glass-panel p-4 sm:p-6"
     >
       <h2 className="text-xs font-bold mb-4 opacity-80 uppercase tracking-widest font-mono flex items-center gap-2">
         <Trash2 className="w-4 h-4" /> Smarter Müllkalender
       </h2>
       <div className="space-y-3">
-        {events.map((event: any, i: number) => {
-          const date   = new Date(event.start);
-          const today  = new Date();
-          const tmrw   = new Date(today);
-          tmrw.setDate(tmrw.getDate() + 1);
-
-          let dateStr   = date.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
-          let highlight = false;
-
-          if (date.toDateString() === today.toDateString()) { dateStr = "Heute";  highlight = true; }
-          else if (date.toDateString() === tmrw.toDateString())  { dateStr = "Morgen"; highlight = true; }
+        {!data && <Retry retry={retry}>Abfuhrtermine momentan nicht abrufbar.</Retry>}
+        {data && !data.events.length && !data.missingYear && (
+          <p className="text-sm text-white/65">In den kommenden zwei Wochen stehen keine Abfuhren an.</p>
+        )}
+        {data?.events.map(event => {
+          const highlight = event.day === today || event.day === tomorrow;
+          const dateStr = dayLabel(event.day, today);
 
           return (
-            <div key={i} className={clsx(
-              "flex justify-between items-center rounded-xl px-3 py-2 transition-colors",
+            <div key={event.day + event.summary} className={clsx(
+              "flex justify-between items-center rounded-xl px-2 py-2 transition-colors",
               highlight ? "bg-white/5 border border-white/10" : ""
             )}>
-              <span className={clsx("font-bold text-sm", highlight ? "text-emerald-400" : "opacity-60")}>
+              <time dateTime={event.day} className={clsx("font-bold text-sm shrink-0", highlight ? "text-emerald-400" : "opacity-70")}>
                 {dateStr}
-              </span>
-              <div className="flex flex-col items-end flex-1 pl-4">
+              </time>
+              <div className="flex flex-col items-end min-w-0 flex-1 pl-2">
                 <div className="flex items-center gap-2 justify-end w-full">
-                  <span className={clsx("text-sm font-medium text-right", highlight ? "text-white/90" : "opacity-50")}>
+                  <span className={clsx("text-sm min-w-0 font-medium text-right wrap-anywhere", highlight ? "text-white/90" : "opacity-70")}>
                     {event.summary}
                   </span>
                   <div className="flex-shrink-0">
@@ -146,6 +130,19 @@ export default function CalendarWidget() {
             </div>
           );
         })}
+        {data?.missingYear && (
+          <p className="text-sm text-amber-300">
+            Für {data.missingYear} sind noch keine weiteren Termine abrufbar.
+          </p>
+        )}
+        {data && !data.areaVerified && (
+          <p className="text-sm text-amber-300">Letzter bekannter Abfuhrbezirk. Die Straße konnte nicht erneut geprüft werden.</p>
+        )}
+        {(!data || data.missingYear || !data.areaVerified) && (
+          <a className="inline-block text-xs text-emerald-300 underline" href="https://www.haan.de/Abfall-und-Umweltkalender/" target="_blank" rel="noopener noreferrer">
+            Abfallkalender der Stadt Haan
+          </a>
+        )}
       </div>
     </motion.div>
   );

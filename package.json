@@ -3,33 +3,37 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -H 0.0.0.0",
+    "dev": "node --use-system-ca node_modules/next/dist/bin/next dev -H 0.0.0.0",
     "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "start": "node --use-system-ca node_modules/next/dist/bin/next start",
+    "lint": "eslint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "check:live": "node --use-system-ca --env-file-if-exists=.env.local --import tsx scripts/check-live.ts",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
     "clsx": "^2.1.1",
-    "date-fns": "^4.1.0",
-    "db-hafas": "^6.0.0",
     "framer-motion": "^12.35.1",
-    "hafas-client": "^6.3.6",
     "lucide-react": "^0.577.0",
-    "next": "16.1.6",
-    "node-ical": "^0.25.5",
-    "react": "19.2.3",
-    "react-dom": "19.2.3",
+    "next": "16.5.3",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
     "rss-parser": "^3.13.0",
-    "tailwind-merge": "^3.5.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
+    "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.1.6",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   }
 }

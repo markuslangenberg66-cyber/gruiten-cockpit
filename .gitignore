@@ -12,6 +12,9 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
+/Sicherung/Start Gruitener Cockpit.bat.original
 
 # next.js
 /.next/

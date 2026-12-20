@@ -1,26 +1,14 @@
-import { NextResponse } from "next/server";
+import { api, cached, fetchJson, MissingKey } from "@/lib/server/http";
+import { STATION, stationPrices } from "@/lib/server/gas";
 
-export async function GET(request: Request) {
-  const TANKERKOENIG_API_KEY = process.env.TANKERKOENIG_API_KEY;
+const prices = cached(300, async () => {
+  const key = process.env.TANKERKOENIG_API_KEY?.trim();
+  if (!key) throw new MissingKey();
+  const url = new URL("https://creativecommons.tankerkoenig.de/json/prices.php");
+  url.search = new URLSearchParams({ ids: STATION, apikey: key }).toString();
+  return stationPrices(await fetchJson(url));
+});
 
-  if (!TANKERKOENIG_API_KEY) {
-    return NextResponse.json({ error: "No Tankerkonig API key defined" }, { status: 500 });
-  }
-
-  // Shell Tankstelle: GRUITENER STR. 2, 42781, HAAN, DE
-  // ID: 896f1856-5255-4eae-aa80-9636335ae927
-  const stationId = "896f1856-5255-4eae-aa80-9636335ae927";
-
-  const url = `https://creativecommons.tankerkoenig.de/json/prices.php?ids=${stationId}&apikey=${TANKERKOENIG_API_KEY}`;
-  
-  try {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("Tankerkonig API error");
-    const data = await res.json();
-    if (!data.ok) throw new Error(data.message || "Failed");
-    return NextResponse.json(data);
-  } catch (error: any) {
-    console.error(error);
-    return NextResponse.json({ error: error.message || "Failed to fetch gas prices" }, { status: 500 });
-  }
+export function GET() {
+  return api(() => prices(STATION), "Spritpreise momentan nicht abrufbar.");
 }

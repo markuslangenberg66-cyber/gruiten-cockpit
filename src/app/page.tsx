@@ -1,5 +1,11 @@
 "use client";
-import React, { useState, useEffect } from 'react';
+import { useEffect } from "react";
+import { useClock } from "@/lib/use-clock";
+import { berlinTime } from "@/lib/time";
+import { useResource } from "@/lib/use-resource";
+import { notify } from "@/lib/notifications";
+import { hasTrainWarning, nextJourneys } from "@/lib/journeys";
+import { feeds } from "@/lib/feeds";
 import WeatherWidget from '@/components/WeatherWidget';
 import TrafficWidget from '@/components/TrafficWidget';
 import TransportWidget from '@/components/TransportWidget';
@@ -14,45 +20,24 @@ import { ShieldAlert, Sun, Moon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function Dashboard() {
-  const [isMorning, setIsMorning] = useState(true);
-  const [trafficWarn, setTrafficWarn] = useState(false);
-  const [trainWarn, setTrainWarn] = useState(false);
+  const now = useClock("minute");
+  const time = now === null ? null : berlinTime(now);
+  const isMorning = time?.isMorning ?? true;
+  const direction = isMorning ? "outbound" : "inbound";
+  const traffic = useResource(feeds.traffic, time?.day, time ? direction : null);
+  const transport = useResource(feeds.transport, time?.day, time ? direction : null);
+  const journeys = nextJourneys(transport.data?.journeys ?? [], now ?? 0);
+  const trafficWarn = (traffic.data?.a46.delayMin ?? 0) >= 20;
+  const trainWarn = journeys.some(hasTrainWarning);
+  const hasWarning = trafficWarn || trainWarn;
 
   useEffect(() => {
-    const checkTime = () => {
-      const hour = new Date().getHours();
-      // Vor 14 Uhr = Hinfahrt (Haan -> Düsseldorf)
-      // Ab 14 Uhr = Rückfahrt (Düsseldorf -> Haan)
-      setIsMorning(hour < 14);
-    };
-    checkTime();
-    // Prüfe jede Minute, ob sich die Tageszeit geändert hat
-    const interval = setInterval(checkTime, 60000);
-    return () => clearInterval(interval);
-  }, []);
-
-  // Push-Benachrichtigungen
-  useEffect(() => {
-    const notify = (title: string, msg: string) => {
-      const on = localStorage.getItem("pushEnabled") === "true";
-      if (on && Notification?.permission === "granted") {
-        new Notification(title, { body: msg, icon: '/favicon.ico' });
-      }
-    };
-    if (trafficWarn) notify("Stauwarnung A46", "Über 20 Min Stau – bitte Ausweichroute prüfen!");
+    if (trafficWarn) void notify("Stauwarnung", "Mindestens 20 Minuten Stau auf der Strecke. Bitte Ausweichroute prüfen.");
   }, [trafficWarn]);
 
   useEffect(() => {
-    const notify = (title: string, msg: string) => {
-      const on = localStorage.getItem("pushEnabled") === "true";
-      if (on && Notification?.permission === "granted") {
-        new Notification(title, { body: msg, icon: '/favicon.ico' });
-      }
-    };
-    if (trainWarn) notify("Zugausfall / Verspätung", "Probleme im ÖPNV auf der Strecke Haan ↔ Düsseldorf.");
+    if (trainWarn) void notify("Zugausfall oder Verspätung", "Störung im ÖPNV zwischen Haan und Düsseldorf.");
   }, [trainWarn]);
-
-  const hasWarning = trafficWarn || trainWarn;
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -71,7 +56,7 @@ export default function Dashboard() {
             Gruitener Cockpit
           </h1>
           <p className="text-xs sm:text-sm font-medium opacity-70 mt-1 flex items-center gap-1.5">
-            {isMorning
+            {!time ? "Haan ↔ Düsseldorf" : isMorning
               ? <><Sun className="w-3.5 h-3.5 text-yellow-400 flex-shrink-0" /> Hinfahrt nach Düsseldorf</>
               : <><Moon className="w-3.5 h-3.5 text-purple-400 flex-shrink-0" /> Rückfahrt nach Haan</>
             }
@@ -79,7 +64,7 @@ export default function Dashboard() {
         </div>
 
         {/* Rechts: Uhr + Push-Toggle */}
-        <div className="flex flex-col items-end gap-2 flex-shrink-0">
+        <div className="flex flex-col items-end gap-2 max-w-[50%] text-right">
           <LiveClock />
           <PushToggle />
         </div>
@@ -100,9 +85,9 @@ export default function Dashboard() {
                 <h3 className="font-bold text-base text-white leading-tight">Pendler-Warnung!</h3>
                 <p className="text-xs sm:text-sm opacity-90 mt-1">
                   {trafficWarn && trainWarn
-                    ? "Stau auf A46 UND Störungen im ÖPNV. Beide Routen beeinträchtigt!"
+                    ? "Stau auf der Straße und Störungen im ÖPNV. Beide Routen sind beeinträchtigt."
                     : trafficWarn
-                    ? "Mindestens 20 Min Stau auf der A46. Ausweichroute im Widget prüfen."
+                    ? "Mindestens 20 Min Stau auf der Strecke. Ausweichroute prüfen."
                     : "Zugausfall oder Verspätung auf der Strecke. Ggf. auf Pkw ausweichen."}
                 </p>
               </div>
@@ -111,47 +96,34 @@ export default function Dashboard() {
         )}
       </AnimatePresence>
 
-      {/* ── Mobile-first: 1 Spalte → ab md: 2/3-Spalten-Grid ── */}
-      {/*
-          Reihenfolge auf Handy (von oben nach unten, nach Wichtigkeit):
-          1. Autofahrt A46         ← häufigste Info, groß
-          2. S-Bahn Monitor
-          3. Wetter & Pollen
-          4. Spritpreise
-          5. Müllkalender
-          6. Lokalnachrichten
-      */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-
-        {/* Hauptbereich – auf großen Screens 2/3 */}
-        <div className="md:col-span-1 lg:col-span-2 space-y-4 sm:space-y-6">
-          <TrafficWidget isMorning={isMorning} onWarning={setTrafficWarn} />
-
-          {/* Blitzer-Melder und Benzinpreise direkt unter Autofahrt */}
-          <BlitzerWidget isMorning={isMorning} />
-          <GasWidget />
-
-          {/* S-Bahn + Wetter: auf Mobile untereinander, ab md nebeneinander */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-            <TransportWidget isMorning={isMorning} onWarning={setTrainWarn} />
-            <WeatherWidget isMorning={isMorning} />
+      {time && now !== null && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+          <div className="md:col-span-1 lg:col-span-2 min-w-0 space-y-4 sm:space-y-6">
+            <TrafficWidget isMorning={isMorning} traffic={traffic} />
+            <BlitzerWidget direction={direction} today={time.day} />
+            <GasWidget today={time.day} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+              <TransportWidget isMorning={isMorning} transport={transport} journeys={journeys} today={time.day} />
+              <WeatherWidget isMorning={isMorning} today={time.day} />
+            </div>
+          </div>
+          <div className="min-w-0 space-y-4 sm:space-y-6">
+            <CalendarWidget today={time.day} />
+            <NewsWidget now={now} today={time.day} />
           </div>
         </div>
-
-        {/* Sidebar – auf Mobile nach den Hauptwidgets */}
-        <div className="space-y-4 sm:space-y-6">
-          <CalendarWidget />
-          <NewsWidget />
-        </div>
-
-      </div>
+      )}
 
       <div className="md:max-w-md mx-auto">
          <InstallButton />
       </div>
 
-      <footer className="pt-4 pb-2 text-center text-xs opacity-30">
-        TomTom · Tankerkönig · DB · Open-Meteo
+      <footer className="pt-4 pb-2 text-center text-xs text-white/60">
+        TomTom · Tankerkönig · Blitzer.de · MyMüll · RP Online ·{" "}
+        <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> ·{" "}
+        <a className="underline" href="https://confluence.ecmwf.int/spaces/CKB/pages/202173092/CAMS+Regional+European+air+quality+analysis+and+forecast+data+documentation">
+          CAMS ENSEMBLE
+        </a>
       </footer>
     </div>
   );

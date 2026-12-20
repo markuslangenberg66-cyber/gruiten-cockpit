@@ -1,55 +1,24 @@
-import { NextResponse } from "next/server";
+import { calendarFor, collectionArea } from "@/lib/server/calendar";
+import { api, cached, fetchJson } from "@/lib/server/http";
+import { berlinTime } from "@/lib/time";
 
-export const dynamic = 'force-dynamic';
+const base = "https://mymuell.jumomind.com/mmapp/api.php?city_id=21804";
+// Einmal pro Berliner Tag prüfen. Änderungen werden auch ohne Neustart übernommen.
+const district = cached(86_400, async () => {
+  const list = await fetchJson(`${base}&r=streets`, 3_000).catch(() => null);
+  if (list === null) return null;
+  return collectionArea(list);
+});
+let lastKnownArea = "40";
 
-export async function GET() {
-  try {
-    // City ID 21804 (Haan), Area ID 40 (Bahnstraße)
-    const url = "https://mymuell.jumomind.com/mmapp/api.php?r=dates&city_id=21804&area_id=40";
-    
-    const response = await fetch(url, { next: { revalidate: 3600 } });
-    if (!response.ok) {
-      throw new Error(`Failed to fetch API: ${response.status}`);
-    }
-    
-    const data = await response.json();
-    
-    const events = data.map((item: any) => {
-      // API returns something like "2026-03-09"
-      // We parse it into a real Date object string at 8 AM to avoid timezone offset issues
-      const dateParts = item.day.split('-');
-      const date = new Date(
-        parseInt(dateParts[0]), 
-        parseInt(dateParts[1]) - 1, 
-        parseInt(dateParts[2]), 
-        8, 0, 0
-      );
-      
-      return {
-        summary: item.title,
-        start: date.toISOString(),
-        description: item.description || "",
-      };
-    });
+const calendar = cached(3600, async () => {
+  const area = await district("haan");
+  // Nur bei Nichterreichbarkeit zurückfallen. Bei widersprüchlicher Zuordnung keine Termine raten.
+  if (area !== null) lastKnownArea = area;
+  const data = await fetchJson(`${base}&r=dates&area_id=${lastKnownArea}`);
+  return { ...calendarFor(data, berlinTime(Date.now()).day), areaVerified: area !== null };
+});
 
-    const upcomingEvents = events
-      .filter((event: any) => {
-        if (!event.start) return false;
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        
-        const twoWeeksFromNow = new Date(today);
-        twoWeeksFromNow.setDate(today.getDate() + 14);
-        twoWeeksFromNow.setHours(23, 59, 59, 999);
-
-        const eventDate = new Date(event.start);
-        return eventDate >= today && eventDate <= twoWeeksFromNow;
-      })
-      .sort((a: any, b: any) => new Date(a.start).getTime() - new Date(b.start).getTime());
-
-    return NextResponse.json(upcomingEvents);
-  } catch (error: any) {
-    console.error("Calendar parsing error:", error);
-    return NextResponse.json({ error: "Failed to fetch online calendar" }, { status: 500 });
-  }
+export function GET() {
+  return api(() => calendar("haan"), "Abfuhrtermine momentan nicht abrufbar.");
 }

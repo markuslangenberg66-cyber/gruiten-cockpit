@@ -1,32 +1,14 @@
 "use client";
-import React, { useState, useEffect } from 'react';
+import { relativeTime } from "@/lib/time";
+import { useResource } from "@/lib/use-resource";
+import { feeds } from "@/lib/feeds";
+import { LoadingCard, Retry } from "./WidgetState";
 import { Rss, ExternalLink, Clock } from 'lucide-react';
 import { motion } from 'framer-motion';
 
-export default function NewsWidget() {
-  const [news, setNews] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const fetchNews = async () => {
-      try {
-        const res = await fetch("/api/news");
-        if (!res.ok) throw new Error("Feed nicht erreichbar");
-        const json = await res.json();
-        if (json.error) throw new Error(json.error);
-        setNews(json);
-      } catch (err: any) {
-        console.error(err);
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchNews();
-  }, []);
-
-  if (loading) return <div className="glass-panel p-6 animate-pulse bg-white/5 h-48 rounded-xl"></div>;
+export default function NewsWidget({ now, today }: { now: number; today: string }) {
+  const { data: news, loading, retry } = useResource(feeds.news, today);
+  if (loading) return <LoadingCard />;
 
   return (
     <motion.div
@@ -38,20 +20,17 @@ export default function NewsWidget() {
         <Rss className="w-4 h-4" /> Lokalnachrichten · Haan & Umgebung
       </h2>
 
-      {error ? (
-        <p className="text-sm text-orange-400 opacity-80">{error}</p>
+      {!news ? (
+        <Retry retry={retry}>Lokalnachrichten momentan nicht abrufbar.</Retry>
       ) : news.length === 0 ? (
         <p className="text-sm opacity-50">Keine Nachrichten verfügbar.</p>
       ) : (
         <div className="space-y-4">
-          {news.map((item: any, i: number) => {
-            const age = item.pubDate
-              ? getRelativeTime(new Date(item.pubDate))
-              : null;
-
+          {news.map(item => {
+            const age = relativeTime(item.pubDate, now);
             return (
               <a
-                key={i}
+                key={item.link}
                 href={item.link}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -61,12 +40,12 @@ export default function NewsWidget() {
                   <span className="flex-1">{item.title}</span>
                   <ExternalLink className="w-3 h-3 flex-shrink-0 mt-0.5 opacity-0 group-hover:opacity-60 transition-opacity" />
                 </h3>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className="text-xs opacity-40">{item.source}</span>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
+                  <span className="text-xs opacity-60">{item.source}</span>
                   {age && (
                     <>
                       <span className="text-xs opacity-20">·</span>
-                      <span className="text-xs opacity-40 flex items-center gap-1">
+                      <span className="text-xs opacity-60 flex items-center gap-1">
                         <Clock className="w-2.5 h-2.5" /> {age}
                       </span>
                     </>
@@ -79,15 +58,4 @@ export default function NewsWidget() {
       )}
     </motion.div>
   );
-}
-
-function getRelativeTime(date: Date): string {
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffH = Math.floor(diffMs / (1000 * 60 * 60));
-  if (diffH < 1) return "vor wenigen Minuten";
-  if (diffH < 24) return `vor ${diffH} Std.`;
-  const diffD = Math.floor(diffH / 24);
-  if (diffD === 1) return "gestern";
-  return `vor ${diffD} Tagen`;
 }
