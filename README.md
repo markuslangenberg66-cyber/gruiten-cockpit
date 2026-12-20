@@ -29,6 +29,8 @@ Ohne Schlüssel bleiben die jeweils anderen Widgets nutzbar. Änderungen an der 
 
 ## Betrieb und Prüfung
 
+Auf Vercel laufen die API-Funktionen laut `vercel.json` in Frankfurt (`fra1`). Bei einem Standortwechsel die VRR-Verbindungen in beiden Richtungen und die Abdeckung der Streckenmeldungen auf der Produktionsadresse prüfen.
+
 Die Datenquellen stehen in `src/app/api`, ihre Auswertung in `src/lib/server`. Das Cockpit prüft das Antwortformat jedes Widgets. Anbieteranfragen sind zeitlich begrenzt. Nach einem Verbindungsfehler folgt nach einer Minute ein weiterer Versuch. Ein manueller Neuversuch ist direkt im Widget möglich.
 
 Im sichtbaren Tab aktualisieren sich Bahn und Streckenmeldungen alle 5 Minuten, die Autofahrt alle 10 Minuten, Spritpreise und Nachrichten alle 15 Minuten, Wetter alle 30 Minuten und Abfuhrtermine stündlich. Tages- und Richtungswechsel laden betroffene Daten sofort neu. Aktivierte Browsermeldungen warnen ab 20 Minuten Stau, bei Zugausfall oder mehr als 10 Minuten Verspätung. Sie setzen ein geöffnetes Cockpit voraus. Browser können Hintergrundtabs anhalten.

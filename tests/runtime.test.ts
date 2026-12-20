@@ -115,6 +115,8 @@ test("Begrenzte Wartezeit und neutrale Fehlerantwort ohne geheime Anfragedaten",
   assert.deepEqual(await res.json(), { error: "Nicht verfügbar", code: "UNAVAILABLE" });
   const noKey = await api(async () => { throw new MissingKey("secret"); }, "Fehlender Schlüssel");
   assert.deepEqual(await noKey.json(), { error: "Fehlender Schlüssel", code: "MISSING_KEY" });
+  const timeout = await api(async () => { throw new DOMException("secret", "TimeoutError"); }, "Zeitüberschreitung");
+  assert.deepEqual(await timeout.json(), { error: "Zeitüberschreitung", code: "TIMEOUT" });
 });
 
 test("Windows-Starthilfe unterscheidet den eigenen Server, freie und belegte Ports", async t => {

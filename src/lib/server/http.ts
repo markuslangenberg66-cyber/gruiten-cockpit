@@ -52,9 +52,10 @@ export async function api(load: () => Promise<unknown>, message: string) {
   try {
     return Response.json(await load(), { headers });
   } catch (error) {
+    const timeout = error instanceof Error && error.name === "TimeoutError";
     return Response.json({
       error: message,
-      code: error instanceof MissingKey ? "MISSING_KEY" : "UNAVAILABLE",
+      code: error instanceof MissingKey ? "MISSING_KEY" : timeout ? "TIMEOUT" : "UNAVAILABLE",
     }, { status: 503, headers });
   }
 }
